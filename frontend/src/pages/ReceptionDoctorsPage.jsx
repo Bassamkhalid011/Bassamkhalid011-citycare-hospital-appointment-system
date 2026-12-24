@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import Navbar from '../components/Navbar';
+import SiteFooter from '../components/SiteFooter';
 import Loader from '../components/Loader';
 import Toast from '../components/Toast';
 import ScheduleEditor from '../components/ScheduleEditor';
@@ -75,8 +76,9 @@ export default function ReceptionDoctorsPage() {
   }, [doctors, deptFilter]);
 
   return (
-    <>
+    <div className="site-wrapper fit">
       <Navbar />
+      <main className="site-main">
       <div className="page">
         <div className="page-head">
           <div>
@@ -95,9 +97,9 @@ export default function ReceptionDoctorsPage() {
 
         <Toast message={toast.msg} type={toast.type} onClose={() => setToast({ msg: '' })} />
 
-        <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div className="card fill-card">
           {loading ? (
-            <div style={{ padding: 20 }}><Loader /></div>
+            <Loader />
           ) : (
             <div className="tbl-wrap">
               <table className="tbl">
@@ -147,6 +149,8 @@ export default function ReceptionDoctorsPage() {
           )}
         </div>
       </div>
+      </main>
+      <SiteFooter />
 
       {editing && (
         <EditScheduleDialog
@@ -159,6 +163,6 @@ export default function ReceptionDoctorsPage() {
           }}
         />
       )}
-    </>
+    </div>
   );
 }

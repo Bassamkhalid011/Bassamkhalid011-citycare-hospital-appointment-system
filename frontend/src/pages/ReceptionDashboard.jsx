@@ -1,6 +1,13 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Eye, UserPlus } from 'lucide-react';
 import Navbar from '../components/Navbar';
+import HealthCards from '../components/HealthCards';
+import HealthEditDialog from '../components/HealthEditDialog';
+import PatientDetailsDrawer from '../components/PatientDetailsDrawer';
+import { useAuth } from '../hooks/useAuth';
+import { usePatientHealth } from '../hooks/usePatientHealth';
+import { todayYMD, firstName, fmtShortDate, withDr, UPCOMING } from '../utils/health';
 import FilterBar from '../components/FilterBar';
 import AppointmentTable from '../components/AppointmentTable';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -91,21 +98,25 @@ function DoctorsOnDutyCard({ doctors, todayAppts }) {
   );
 }
 
+
+const byTime = (a, b) => (a.appointment_date + a.start_time).localeCompare(b.appointment_date + b.start_time);
+
 export default function ReceptionDashboard() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [filters, setFilters]           = useState({ page: 1, page_size: 20 });
   const [departments, setDepartments]   = useState([]);
   const [doctors, setDoctors]           = useState([]);
   const [todayAppts, setTodayAppts]     = useState([]);
   const [confirmDialog, setConfirmDialog] = useState({ open: false });
   const [toast, setToast]               = useState({ msg: '', type: 'info' });
+  const [pickedId, setPickedId]         = useState(null);
+  const [drawer, setDrawer]             = useState(null);
+  const [editOpen, setEditOpen]         = useState(false);
 
   const { appointments, pagination, loading, refetch } = useAppointments(filters);
 
-  const todayStr = (() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-  })();
+  const todayStr = todayYMD();
 
   useEffect(() => {
     client.get('/departments').then(({ data }) => setDepartments(data));
@@ -128,7 +139,17 @@ export default function ReceptionDashboard() {
     }
   }, [appointments]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /* Selected patient: clicked row, else next of today's waiting patients, else first row */
+  const nextToday = useMemo(() => [...todayAppts].filter(a => UPCOMING.includes(a.status)).sort(byTime)[0] ?? null,
+    [todayAppts]);
+  const selected = [...appointments, ...todayAppts].find(a => a.id === pickedId) ?? nextToday ?? appointments[0] ?? null;
+  const { health, loading: healthLoading, save } = usePatientHealth(selected?.patient?.id ?? null);
+
   const handleAction = (action, appt) => {
+    if (action === 'view_details') {
+      setDrawer({ patientId: appt.patient.id, reason: appt.reason });
+      return;
+    }
     if (action === 'reschedule') {
       navigate('/reception/new', { state: { reschedule: appt } });
       return;
@@ -162,12 +183,11 @@ export default function ReceptionDashboard() {
 
   const total = pagination?.total ?? appointments.length;
   const page  = filters.page ?? 1;
-  const size  = filters.page_size ?? 20;
   const shown = appointments.length;
   const pages = pagination?.pages ?? 1;
 
   return (
-    <div className="site-wrapper">
+    <div className="site-wrapper fit">
       <Navbar />
       <main className="site-main">
         <div className="page">
@@ -182,79 +202,92 @@ export default function ReceptionDashboard() {
             confirmClass="btn-primary"
           />
 
-          {/* Title row with inline stat cards + action button */}
-          <div className="page-title-row">
-            <div className="page-title-left">
-              <h1 className="page-title">All appointments</h1>
-              <p className="page-subtitle">Book for walk-in patients, reschedule and check in arrivals.</p>
+          <div className="row-head">
+            <div className="greet">
+              <h1 style={{ fontSize: 32 }}>Hi, {firstName(user?.full_name)}!</h1>
+              <p>Book walk-ins, reschedule and check in arrivals.</p>
             </div>
             <div className="page-stat-cards">
               <CompactStat value={todayTotal} label="Today total" />
               <CompactStat value={checkedIn}  label="Checked in"  color="indigo" />
               <CompactStat value={waiting}    label="Waiting"      color="amber" />
-              <button
-                className="btn btn-primary"
-                style={{ whiteSpace: 'nowrap' }}
-                onClick={() => navigate('/reception/new')}
-              >
-                + New walk-in booking
+              <button className="btn btn-primary" onClick={() => navigate('/reception/new')}>
+                <UserPlus size={16} /> New walk-in booking
               </button>
             </div>
           </div>
 
-          {/* Filter bar */}
-          <FilterBar
-            filters={filters}
-            onFiltersChange={setFilters}
-            departments={departments}
-            doctors={doctors}
-          />
+          <FilterBar filters={filters} onFiltersChange={setFilters} departments={departments} doctors={doctors} />
 
-          {/* 2-column layout: table | sidebar */}
-          <div className="wide-layout" style={{ marginTop: 0 }}>
-            {/* Col 1 — appointments table */}
-            <div className="wide-col1">
-              <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
-                {loading ? (
-                  <div style={{ padding: 20 }}><Loader /></div>
-                ) : (
+          <div className="recep-grid grow section-gap">
+            <section className="card col">
+              <div className="card-head" style={{ marginBottom: 0 }}>
+                <span className="card-title">All appointments</span>
+                <span className="muted" style={{ fontSize: 12 }}>Click a row to see that patient&apos;s health on the right.</span>
+              </div>
+              <div className="scroll grow">
+                {loading ? <Loader /> : (
                   <AppointmentTable
                     appointments={appointments}
                     role="receptionist"
                     onAction={handleAction}
+                    selectedId={selected?.id}
+                    onRowClick={(a) => setPickedId(a.id)}
                   />
                 )}
-                <div className="tbl-footer" style={{ padding: '12px 20px' }}>
-                  <span>Showing {shown} of {total} appointment{total !== 1 ? 's' : ''}</span>
-                  <div className="tbl-footer-actions">
-                    <button
-                      className="btn btn-ghost btn-sm"
-                      disabled={page <= 1}
-                      onClick={() => setFilters(f => ({ ...f, page: f.page - 1 }))}
-                    >
-                      Previous
-                    </button>
-                    <button
-                      className="btn btn-ghost btn-sm"
-                      disabled={page >= pages}
-                      onClick={() => setFilters(f => ({ ...f, page: f.page + 1 }))}
-                    >
-                      Next
-                    </button>
-                  </div>
+              </div>
+              <div className="tbl-footer">
+                <span>Showing {shown} of {total} appointment{total !== 1 ? 's' : ''}</span>
+                <div className="tbl-footer-actions">
+                  <button className="btn btn-ghost btn-sm" disabled={page <= 1}
+                    onClick={() => setFilters(f => ({ ...f, page: f.page - 1 }))}>Previous</button>
+                  <button className="btn btn-ghost btn-sm" disabled={page >= pages}
+                    onClick={() => setFilters(f => ({ ...f, page: f.page + 1 }))}>Next</button>
                 </div>
               </div>
-            </div>
+            </section>
 
-            {/* Col 2 — today glance + doctors on duty */}
-            <div className="wide-col2">
-              <TodayGlanceCard todayAppts={todayAppts} />
-              <DoctorsOnDutyCard doctors={doctors} todayAppts={todayAppts} />
-            </div>
+            <section className="col">
+              <HealthCards
+                health={health}
+                loading={healthLoading}
+                onEdit={selected ? () => setEditOpen(true) : undefined}
+                title={selected ? selected.patient.full_name : 'No patient selected'}
+                subtitle={selected
+                  ? `${fmtShortDate(selected.appointment_date)}, ${selected.start_time?.slice(0, 5)} · ${withDr(selected.doctor?.user?.full_name ?? '')}`
+                  : 'Click an appointment to see the patient\u2019s health'}
+                actions={selected && (
+                  <button className="btn btn-soft btn-sm" onClick={() => handleAction('view_details', selected)}>
+                    <Eye size={14} /> Details
+                  </button>
+                )}
+              />
+              <div className="today-pair">
+                <div className="scroll"><TodayGlanceCard todayAppts={todayAppts} /></div>
+                <div className="scroll"><DoctorsOnDutyCard doctors={doctors} todayAppts={todayAppts} /></div>
+              </div>
+            </section>
           </div>
         </div>
       </main>
       <SiteFooter />
+      <PatientDetailsDrawer
+        open={!!drawer}
+        patientId={drawer?.patientId}
+        reason={drawer?.reason}
+        canEdit
+        onClose={() => setDrawer(null)}
+      />
+      {editOpen && selected && (
+        <HealthEditDialog
+          open
+          title={`Edit health — ${selected.patient.full_name}`}
+          health={health}
+          save={save}
+          onClose={() => setEditOpen(false)}
+          onSaved={() => setToast({ msg: `Health information saved for ${selected.patient.full_name}.`, type: 'success' })}
+        />
+      )}
     </div>
   );
 }
