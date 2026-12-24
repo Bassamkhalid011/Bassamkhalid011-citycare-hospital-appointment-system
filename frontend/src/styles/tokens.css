@@ -1,17 +1,20 @@
 :root {
   /* Palette */
-  --bg:            #F6F8FA;
+  --bg:            #F5F5F5;
   --card:          #FFFFFF;
-  --border:        #E5E9EE;
-  --input-border:  #D5DBE2;
-  --text:          #0F172A;
-  --muted:         #5B6675;
-  --primary:       #0F766E;
-  --primary-hover: #115E59;
-  --primary-soft:  #E6F4F2;
-  --selected-bg:   #F0FAF8;
-  --danger:        #B91C1C;
+  --tile:          #F7F7F8;
+  --border:        #ECECEF;
+  --input-border:  #E3E4E8;
+  --text:          #111827;
+  --muted:         #6B7280;
+  --primary:       #3B82F6;
+  --primary-hover: #2563EB;
+  --primary-soft:  #DBEAFE;
+  --primary-dot:   #93C5FD;
+  --selected-bg:   #EFF6FF;
+  --danger:        #DC2626;
   --danger-border: #FCA5A5;
+  --danger-soft:   #FEF2F2;
   --warn-bg:       #FFF7ED;
   --warn-border:   #FED7AA;
   --warn-text:     #9A3412;
@@ -21,22 +24,27 @@
   --badge-pending-text:  #92400E;
   --badge-confirmed-bg:  #DCFCE7;
   --badge-confirmed-text:#166534;
-  --badge-checkedin-bg:  #CCFBF1;
-  --badge-checkedin-text:#115E59;
-  --badge-completed-bg:  #E0E7FF;
-  --badge-completed-text:#3730A3;
-  --badge-cancelled-bg:  #F1F5F9;
-  --badge-cancelled-text:#475569;
+  --badge-checkedin-bg:  #DBEAFE;
+  --badge-checkedin-text:#1D4ED8;
+  --badge-completed-bg:  #EDE9FE;
+  --badge-completed-text:#5B21B6;
+  --badge-cancelled-bg:  #F3F4F6;
+  --badge-cancelled-text:#4B5563;
+  --badge-noshow-bg:     #FEE2E2;
+  --badge-noshow-text:   #991B1B;
 
   /* Stat-number accent colours */
   --amber: #D97706;
-  --indigo: #4338CA;
+  --indigo: #3B82F6;
 
-  /* Radii */
-  --r-card:  12px;
-  --r-input:  8px;
+  /* Shape */
+  --r-card:  16px;
+  --r-input: 12px;
   --r-pill:  999px;
+  --shadow:  0 1px 2px rgba(17, 24, 39, .04), 0 4px 16px rgba(17, 24, 39, .04);
+  --shadow-lg: 0 12px 40px rgba(17, 24, 39, .12);
+  --gap: 12px;
 
   /* Typography */
-  --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font: 'Urbanist', 'Inter', sans-serif;
 }
