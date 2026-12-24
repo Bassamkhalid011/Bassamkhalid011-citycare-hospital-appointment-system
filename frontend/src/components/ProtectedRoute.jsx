@@ -9,7 +9,7 @@ export default function ProtectedRoute({ role, children }) {
 
   if (role && user.role !== role) {
     // Send user to their actual home page
-    const homes = { patient: '/patient/book', doctor: '/doctor', receptionist: '/reception' };
+    const homes = { patient: '/patient', doctor: '/doctor', receptionist: '/reception' };
     return <Navigate to={homes[user.role] || '/login'} replace />;
   }
 
