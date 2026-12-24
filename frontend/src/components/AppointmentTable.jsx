@@ -1,3 +1,4 @@
+import { Eye } from 'lucide-react';
 import StatusBadge from './StatusBadge';
 
 function fmtDate(dateStr, timeStr) {
@@ -20,14 +21,28 @@ function EmptyRow() {
   );
 }
 
+function ViewDetails({ a, onAction }) {
+  return (
+    <button className="btn btn-sm btn-soft"
+      onClick={(e) => { e.stopPropagation(); onAction('view_details', a); }}>
+      <Eye size={14} /> View details
+    </button>
+  );
+}
+
+const rowProps = (a, selectedId, onRowClick) => onRowClick ? {
+  className: `tbl-row-click${selectedId === a.id ? ' tbl-row-sel' : ''}`,
+  onClick: () => onRowClick(a),
+} : {};
+
 /* ── Doctor-view table (TIME, PATIENT+reason, STATUS, ACTIONS) ── */
-function DoctorTable({ appointments, onAction }) {
+function DoctorTable({ appointments, onAction, selectedId, onRowClick, showDate }) {
   return (
     <div className="tbl-wrap">
       <table className="tbl">
         <thead>
           <tr>
-            <th>Time</th>
+            <th>{showDate ? 'Date & time' : 'Time'}</th>
             <th>Patient</th>
             <th>Status</th>
             <th>Actions</th>
@@ -36,9 +51,11 @@ function DoctorTable({ appointments, onAction }) {
         <tbody>
           {appointments.length === 0 ? <EmptyRow /> : appointments.map(a => {
             const s = a.status;
+            const { date } = fmtDate(a.appointment_date, a.start_time);
             return (
-              <tr key={a.id}>
+              <tr key={a.id} {...rowProps(a, selectedId, onRowClick)}>
                 <td style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
+                  {showDate && <div className="tbl-sub" style={{ marginTop: 0 }}>{date}</div>}
                   {a.start_time?.slice(0, 5)}
                 </td>
                 <td>
@@ -47,7 +64,7 @@ function DoctorTable({ appointments, onAction }) {
                 </td>
                 <td><StatusBadge status={s} /></td>
                 <td>
-                  <div className="tbl-actions">
+                  <div className="tbl-actions" onClick={e => e.stopPropagation()}>
                     {s === 'pending' && (
                       <>
                         <button className="btn btn-sm btn-primary"
@@ -71,6 +88,7 @@ function DoctorTable({ appointments, onAction }) {
                     {(s === 'cancelled' || s === 'no_show') && (
                       <span className="muted">—</span>
                     )}
+                    <ViewDetails a={a} onAction={onAction} />
                   </div>
                 </td>
               </tr>
@@ -135,7 +153,7 @@ function PatientTable({ appointments, onAction }) {
 }
 
 /* ── Receptionist-view table ── */
-function ReceptionTable({ appointments, onAction }) {
+function ReceptionTable({ appointments, onAction, selectedId, onRowClick }) {
   return (
     <div className="tbl-wrap">
       <table className="tbl">
@@ -156,7 +174,7 @@ function ReceptionTable({ appointments, onAction }) {
             const docName = a.doctor?.user?.full_name ?? a.doctor?.full_name ?? '—';
             const dept = a.doctor?.department?.name ?? '—';
             return (
-              <tr key={a.id}>
+              <tr key={a.id} {...rowProps(a, selectedId, onRowClick)}>
                 <td style={{ fontWeight: 600 }}>{a.patient.full_name}</td>
                 <td>
                   <div>{docName}</div>
@@ -169,7 +187,7 @@ function ReceptionTable({ appointments, onAction }) {
                 <td>{a.patient.phone ?? '—'}</td>
                 <td><StatusBadge status={s} /></td>
                 <td>
-                  <div className="tbl-actions">
+                  <div className="tbl-actions" onClick={e => e.stopPropagation()}>
                     {s === 'confirmed' && (
                       <button className="btn btn-sm btn-primary"
                         onClick={() => onAction('checked_in', a)}>Check in</button>
@@ -192,6 +210,7 @@ function ReceptionTable({ appointments, onAction }) {
                     {(s === 'completed' || s === 'cancelled') && (
                       <span className="muted">—</span>
                     )}
+                    <ViewDetails a={a} onAction={onAction} />
                   </div>
                 </td>
               </tr>
@@ -203,9 +222,10 @@ function ReceptionTable({ appointments, onAction }) {
   );
 }
 
-export default function AppointmentTable({ appointments = [], role, onAction }) {
-  if (role === 'doctor')       return <DoctorTable      appointments={appointments} onAction={onAction} />;
+export default function AppointmentTable({ appointments = [], role, onAction, selectedId, onRowClick, showDate }) {
+  const extra = { selectedId, onRowClick };
+  if (role === 'doctor')       return <DoctorTable      appointments={appointments} onAction={onAction} showDate={showDate} {...extra} />;
   if (role === 'patient')      return <PatientTable     appointments={appointments} onAction={onAction} />;
-  if (role === 'receptionist') return <ReceptionTable   appointments={appointments} onAction={onAction} />;
+  if (role === 'receptionist') return <ReceptionTable   appointments={appointments} onAction={onAction} {...extra} />;
   return null;
 }

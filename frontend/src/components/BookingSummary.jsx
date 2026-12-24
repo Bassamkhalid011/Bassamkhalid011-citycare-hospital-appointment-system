@@ -1,6 +1,6 @@
 export default function BookingSummary({
   department, doctor, date, time, fee,
-  onConfirm, loading, activeCount,
+  onConfirm, loading, activeCount, note,
 }) {
   const ready = department && doctor && date && time && activeCount < 3;
 
@@ -54,6 +54,7 @@ export default function BookingSummary({
       <p className="sum-note">
         Status starts as <strong>Pending</strong> until the doctor confirms.
       </p>
+      {note && <p className="sum-note" style={{ color: 'var(--danger)', marginTop: 4 }}>{note}</p>}
 
       {activeCount >= 3 && (
         <div className="warn-box">
