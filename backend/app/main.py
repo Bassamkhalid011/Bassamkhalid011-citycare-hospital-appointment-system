@@ -2,7 +2,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .database import engine, Base
-from .routers import auth, departments, doctors, appointments, availability
+from .routers import auth, departments, doctors, appointments, availability, patients
 
 # Create all tables on startup if they do not exist yet
 Base.metadata.create_all(bind=engine)
@@ -31,6 +31,7 @@ app.include_router(departments.router, prefix="/api/departments", tags=["Departm
 app.include_router(doctors.router, prefix="/api/doctors", tags=["Doctors"])
 app.include_router(appointments.router, prefix="/api/appointments", tags=["Appointments"])
 app.include_router(availability.router, prefix="/api/availability", tags=["Availability"])
+app.include_router(patients.router, prefix="/api/patients", tags=["Patient health"])
 
 
 @app.get("/", include_in_schema=False)

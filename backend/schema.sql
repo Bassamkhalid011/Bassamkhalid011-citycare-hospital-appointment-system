@@ -59,3 +59,28 @@ CREATE TABLE appointments (
 CREATE UNIQUE INDEX uq_doctor_slot_active
   ON appointments (doctor_id, appointment_date, start_time)
   WHERE status NOT IN ('cancelled', 'no_show');
+
+-- One optional health record per patient (all health fields nullable)
+CREATE TABLE patient_health (
+  id                      SERIAL PRIMARY KEY,
+  patient_id              INTEGER NOT NULL UNIQUE REFERENCES users(id),
+  date_of_birth           DATE,
+  gender                  VARCHAR(20),
+  blood_group             VARCHAR(3),
+  weight_kg               NUMERIC(5,1),
+  height_cm               NUMERIC(5,1),
+  systolic_bp             INTEGER,
+  diastolic_bp            INTEGER,
+  heart_rate              INTEGER,
+  blood_glucose           INTEGER,
+  spo2                    INTEGER,
+  temperature_c           NUMERIC(4,1),
+  heart_function          INTEGER,
+  allergies               TEXT,
+  current_medications     TEXT,
+  medical_conditions      TEXT,
+  emergency_contact_name  VARCHAR(100),
+  emergency_contact_phone VARCHAR(20),
+  updated_by              INTEGER REFERENCES users(id),
+  updated_at              TIMESTAMPTZ DEFAULT NOW()
+);

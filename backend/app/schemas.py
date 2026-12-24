@@ -9,6 +9,19 @@ from .models import UserRole, AppointmentStatus
 
 # ── Auth ──────────────────────────────────────────────────────────────────────
 
+def check_password_strength(v: str) -> str:
+    """Registration passwords: 8+ characters with an uppercase letter, a digit and a symbol."""
+    if len(v) < 8:
+        raise ValueError("Password must be at least 8 characters")
+    if not any(c.isupper() for c in v):
+        raise ValueError("Password must contain at least one capital letter")
+    if not any(c.isdigit() for c in v):
+        raise ValueError("Password must contain at least one digit")
+    if not any(not c.isalnum() and not c.isspace() for c in v):
+        raise ValueError("Password must contain at least one special symbol (e.g. ! @ # $)")
+    return v
+
+
 class UserRegister(BaseModel):
     full_name: str
     email: EmailStr
@@ -35,9 +48,7 @@ class UserRegister(BaseModel):
     @field_validator("password")
     @classmethod
     def password_min(cls, v: str) -> str:
-        if len(v) < 6:
-            raise ValueError("Password must be at least 6 characters")
-        return v
+        return check_password_strength(v)
 
 
 class DoctorRegister(BaseModel):
@@ -73,9 +84,7 @@ class DoctorRegister(BaseModel):
     @field_validator("password")
     @classmethod
     def password_min(cls, v: str) -> str:
-        if len(v) < 6:
-            raise ValueError("Password must be at least 6 characters")
-        return v
+        return check_password_strength(v)
 
 
 class UserLogin(BaseModel):
@@ -224,6 +233,117 @@ class PaginatedAppointments(BaseModel):
     page: int
     page_size: int
     pages: int
+
+
+# ── Patient health ────────────────────────────────────────────────────────────
+
+BLOOD_GROUPS = {"A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"}
+
+# field -> (min, max); values outside are rejected
+HEALTH_RANGES = {
+    "weight_kg": (1, 400),
+    "height_cm": (30, 250),
+    "systolic_bp": (50, 260),
+    "diastolic_bp": (30, 180),
+    "heart_rate": (25, 250),
+    "blood_glucose": (20, 800),
+    "spo2": (50, 100),
+    "temperature_c": (30, 45),
+    "heart_function": (0, 100),
+}
+
+HEALTH_FIELDS = [
+    "date_of_birth", "gender", "blood_group", "weight_kg", "height_cm",
+    "systolic_bp", "diastolic_bp", "heart_rate", "blood_glucose", "spo2",
+    "temperature_c", "heart_function", "allergies", "current_medications",
+    "medical_conditions", "emergency_contact_name", "emergency_contact_phone",
+]
+
+
+class PatientHealthUpdate(BaseModel):
+    """Partial update: only fields present in the request body are changed."""
+    date_of_birth: Optional[date] = None
+    gender: Optional[str] = None
+    blood_group: Optional[str] = None
+    weight_kg: Optional[float] = None
+    height_cm: Optional[float] = None
+    systolic_bp: Optional[int] = None
+    diastolic_bp: Optional[int] = None
+    heart_rate: Optional[int] = None
+    blood_glucose: Optional[int] = None
+    spo2: Optional[int] = None
+    temperature_c: Optional[float] = None
+    heart_function: Optional[int] = None
+    allergies: Optional[str] = None
+    current_medications: Optional[str] = None
+    medical_conditions: Optional[str] = None
+    emergency_contact_name: Optional[str] = None
+    emergency_contact_phone: Optional[str] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def blank_to_none(cls, data):
+        if isinstance(data, dict):
+            return {k: (None if isinstance(v, str) and not v.strip() else v) for k, v in data.items()}
+        return data
+
+    @model_validator(mode="after")
+    def check_values(self) -> "PatientHealthUpdate":
+        for field, (lo, hi) in HEALTH_RANGES.items():
+            v = getattr(self, field)
+            if v is not None and not lo <= v <= hi:
+                label = field.replace("_", " ")
+                raise ValueError(f"{label} must be between {lo} and {hi}")
+        if self.blood_group is not None:
+            bg = self.blood_group.strip().upper()
+            if bg not in BLOOD_GROUPS:
+                raise ValueError("blood group must be one of " + ", ".join(sorted(BLOOD_GROUPS)))
+            self.blood_group = bg
+        if self.date_of_birth is not None and self.date_of_birth > date.today():
+            raise ValueError("date of birth cannot be in the future")
+        if (self.systolic_bp is not None and self.diastolic_bp is not None
+                and self.diastolic_bp >= self.systolic_bp):
+            raise ValueError("diastolic BP must be lower than systolic BP")
+        if self.emergency_contact_phone is not None:
+            p = self.emergency_contact_phone.strip()
+            if not p.isdigit() or not 10 <= len(p) <= 13:
+                raise ValueError("emergency contact phone must be 10–13 digits")
+            self.emergency_contact_phone = p
+        for f in ("allergies", "current_medications", "medical_conditions"):
+            v = getattr(self, f)
+            if v is not None and len(v) > 1000:
+                raise ValueError(f"{f.replace('_', ' ')} must be at most 1000 characters")
+        if self.gender is not None and len(self.gender) > 20:
+            raise ValueError("gender must be at most 20 characters")
+        if self.emergency_contact_name is not None and len(self.emergency_contact_name) > 100:
+            raise ValueError("emergency contact name must be at most 100 characters")
+        return self
+
+
+class PatientHealthOut(BaseModel):
+    patient_id: int
+    patient_name: str
+    patient_phone: str
+    patient_email: str
+    date_of_birth: Optional[date] = None
+    gender: Optional[str] = None
+    blood_group: Optional[str] = None
+    weight_kg: Optional[float] = None
+    height_cm: Optional[float] = None
+    systolic_bp: Optional[int] = None
+    diastolic_bp: Optional[int] = None
+    heart_rate: Optional[int] = None
+    blood_glucose: Optional[int] = None
+    spo2: Optional[int] = None
+    temperature_c: Optional[float] = None
+    heart_function: Optional[int] = None
+    allergies: Optional[str] = None
+    current_medications: Optional[str] = None
+    medical_conditions: Optional[str] = None
+    emergency_contact_name: Optional[str] = None
+    emergency_contact_phone: Optional[str] = None
+    updated_at: Optional[datetime] = None
+    updated_by_name: Optional[str] = None
 
 
 DoctorRegister.model_rebuild()

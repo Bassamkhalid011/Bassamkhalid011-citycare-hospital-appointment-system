@@ -120,3 +120,33 @@ class Appointment(Base):
               unique=True,
               postgresql_where=text("status NOT IN ('cancelled', 'no_show')")),
     )
+
+
+class PatientHealth(Base):
+    """One optional health record per patient; every health field may be empty."""
+    __tablename__ = "patient_health"
+
+    id = Column(Integer, primary_key=True, index=True)
+    patient_id = Column(Integer, ForeignKey("users.id"), unique=True, nullable=False)
+    date_of_birth = Column(Date, nullable=True)
+    gender = Column(String(20), nullable=True)
+    blood_group = Column(String(3), nullable=True)
+    weight_kg = Column(Numeric(5, 1), nullable=True)
+    height_cm = Column(Numeric(5, 1), nullable=True)
+    systolic_bp = Column(Integer, nullable=True)
+    diastolic_bp = Column(Integer, nullable=True)
+    heart_rate = Column(Integer, nullable=True)
+    blood_glucose = Column(Integer, nullable=True)
+    spo2 = Column(Integer, nullable=True)
+    temperature_c = Column(Numeric(4, 1), nullable=True)
+    heart_function = Column(Integer, nullable=True)
+    allergies = Column(Text, nullable=True)
+    current_medications = Column(Text, nullable=True)
+    medical_conditions = Column(Text, nullable=True)
+    emergency_contact_name = Column(String(100), nullable=True)
+    emergency_contact_phone = Column(String(20), nullable=True)
+    updated_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    updated_at = Column(DateTime, server_default=func.now(), onupdate=func.now())
+
+    patient = relationship("User", foreign_keys=[patient_id])
+    editor = relationship("User", foreign_keys=[updated_by])
