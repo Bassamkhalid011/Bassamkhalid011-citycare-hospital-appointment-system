@@ -1,0 +1,42 @@
+:root {
+  /* Palette */
+  --bg:            #F6F8FA;
+  --card:          #FFFFFF;
+  --border:        #E5E9EE;
+  --input-border:  #D5DBE2;
+  --text:          #0F172A;
+  --muted:         #5B6675;
+  --primary:       #0F766E;
+  --primary-hover: #115E59;
+  --primary-soft:  #E6F4F2;
+  --selected-bg:   #F0FAF8;
+  --danger:        #B91C1C;
+  --danger-border: #FCA5A5;
+  --warn-bg:       #FFF7ED;
+  --warn-border:   #FED7AA;
+  --warn-text:     #9A3412;
+
+  /* Status badge colours — bg / text */
+  --badge-pending-bg:    #FEF3C7;
+  --badge-pending-text:  #92400E;
+  --badge-confirmed-bg:  #DCFCE7;
+  --badge-confirmed-text:#166534;
+  --badge-checkedin-bg:  #CCFBF1;
+  --badge-checkedin-text:#115E59;
+  --badge-completed-bg:  #E0E7FF;
+  --badge-completed-text:#3730A3;
+  --badge-cancelled-bg:  #F1F5F9;
+  --badge-cancelled-text:#475569;
+
+  /* Stat-number accent colours */
+  --amber: #D97706;
+  --indigo: #4338CA;
+
+  /* Radii */
+  --r-card:  12px;
+  --r-input:  8px;
+  --r-pill:  999px;
+
+  /* Typography */
+  --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
