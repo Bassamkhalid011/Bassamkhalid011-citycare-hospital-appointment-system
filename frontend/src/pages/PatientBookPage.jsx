@@ -1,6 +1,10 @@
-import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { useState, useEffect, useRef } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Clock, FileText, XCircle } from 'lucide-react';
+import HealthForm from '../components/HealthForm';
+import { usePatientHealth } from '../hooks/usePatientHealth';
+import { toForm, changedFields, validateHealth, missingRequired, REQUIRED_FIELDS } from '../utils/healthForm';
+import { deptIcon } from '../utils/health';
 import Navbar from '../components/Navbar';
 import BookingSummary from '../components/BookingSummary';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -28,15 +32,18 @@ function CompactStat({ value, label, color }) {
 function DeptPills({ departments, selected, onSelect }) {
   return (
     <div className="pill-row">
-      {departments.map(d => (
-        <button
-          key={d.id}
-          className={`pill${selected === d.id ? ' pill-active' : ''}`}
-          onClick={() => onSelect(d.id)}
-        >
-          {d.name}
-        </button>
-      ))}
+      {departments.map(d => {
+        const Icon = deptIcon(d.name);
+        return (
+          <button
+            key={d.id}
+            className={`pill${selected === d.id ? ' pill-active' : ''}`}
+            onClick={() => onSelect(d.id)}
+          >
+            <Icon size={16} /> {d.name}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -101,7 +108,7 @@ function BeforeVisitCard() {
     { icon: <XCircle size={16} color="#DC2626" />, text: 'Cancel at least 2 hours before if you can\'t come.' },
   ];
   return (
-    <div className="card">
+    <div className="card book-tips">
       <div className="card-title" style={{ marginBottom: 14 }}>Before your visit</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {tips.map((t, i) => (
@@ -174,9 +181,16 @@ function MyAppointmentsMini({ appointments, loading, onCancel }) {
 }
 
 export default function PatientBookPage() {
+  const [params] = useSearchParams();
   const [departments, setDepartments]   = useState([]);
   const [doctors, setDoctors]           = useState([]);
-  const [selectedDept, setSelectedDept] = useState(null);
+  const [selectedDept, setSelectedDept] = useState(() => Number(params.get('dept')) || null);
+  // Doctor picked from navbar search; selected once that department's doctors arrive
+  const pendingDoctor = useRef(Number(params.get('doctor')) || null);
+  const { health, save: saveHealth } = usePatientHealth('me');
+  const [healthForm, setHealthForm] = useState(null);
+  const [invalid, setInvalid] = useState([]);
+  const [healthError, setHealthError] = useState('');
   const [selectedDoctor, setSelectedDoctor] = useState(null);
   const [selectedDate, setSelectedDate] = useState('');
   const [selectedTime, setSelectedTime] = useState('');
@@ -201,8 +215,17 @@ export default function PatientBookPage() {
     if (!selectedDept) return;
     setSelectedDoctor(null); setSelectedDate(''); setSelectedTime('');
     client.get('/doctors', { params: { department_id: selectedDept } })
-      .then(({ data }) => setDoctors(data));
+      .then(({ data }) => {
+        setDoctors(data);
+        const want = data.find(d => d.id === pendingDoctor.current);
+        pendingDoctor.current = null;
+        if (want) setSelectedDoctor(want);
+      });
   }, [selectedDept]);
+
+  // Health step starts from the saved record; untouched fields are not sent
+  const form = healthForm ?? toForm(health);
+  const missing = missingRequired(form);
 
   const handleDeptSelect = (id) => setSelectedDept(id);
 
@@ -215,7 +238,36 @@ export default function PatientBookPage() {
   const handleDateSelect = (d) => { setSelectedDate(d); setSelectedTime(''); };
 
   const handleConfirmBooking = async () => {
+    setHealthError('');
+    // Mandatory health details must be filled before booking
+    if (missing.length) {
+      setInvalid(Object.keys(REQUIRED_FIELDS).filter(k => !(form[k] ?? '').toString().trim()));
+      const msg = `Please fill the required health details: ${missing.join(', ')}.`;
+      setHealthError(msg);
+      setToast({ msg: `${msg} Booking was not made.`, type: 'error' });
+      return;
+    }
+    const problem = validateHealth(form);
+    if (problem) {
+      setHealthError(problem);
+      setToast({ msg: `Health information: ${problem} Booking was not made.`, type: 'error' });
+      return;
+    }
+    setInvalid([]);
+    const changes = changedFields(form, health);
     setBookingLoading(true);
+    if (Object.keys(changes).length) {
+      try {
+        await saveHealth(changes);
+        setHealthForm(null);
+      } catch (err) {
+        const msg = err.response?.data?.detail ?? 'Could not save health information';
+        setHealthError(msg);
+        setToast({ msg: `Health information was not saved: ${msg} Booking was not made.`, type: 'error' });
+        setBookingLoading(false);
+        return;
+      }
+    }
     try {
       await client.post('/appointments', {
         doctor_id: selectedDoctor.id,
@@ -253,7 +305,7 @@ export default function PatientBookPage() {
   const selectedDeptObj = departments.find(d => d.id === selectedDept);
 
   return (
-    <div className="site-wrapper">
+    <div className="site-wrapper book-page">
       <Navbar />
       <main className="site-main">
         <div className="page">
@@ -289,7 +341,7 @@ export default function PatientBookPage() {
           </div>
 
           {/* 3-column layout */}
-          <div className="wide-layout">
+          <div className="wide-layout three">
             {/* Col 1 — booking steps */}
             <div className="wide-col1">
               <div className="card">
@@ -372,13 +424,13 @@ export default function PatientBookPage() {
                 </div>
 
                 {/* Step 5 — Reason */}
-                <div className="step-section" style={{ borderBottom: 'none', marginBottom: 0, paddingBottom: 0 }}>
+                <div className="step-section">
                   <div className="step-head">
                     <span className="step-num">5</span>Reason for visit
                   </div>
                   <textarea
                     className="form-control"
-                    rows={3}
+                    rows={1}
                     style={{ resize: 'none' }}
                     maxLength={500}
                     placeholder="Briefly describe your symptoms or reason (optional)…"
@@ -386,6 +438,21 @@ export default function PatientBookPage() {
                     onChange={e => setReason(e.target.value)}
                     disabled={isAtLimit}
                   />
+                </div>
+
+                {/* Step 6 — Health information (required fields marked *) */}
+                <div className="step-section">
+                  <div className="step-head">
+                    <span className="step-num">6</span>Health information
+                    <span className="step-sub"><b className="hf-req">*</b> required</span>
+                  </div>
+                  {healthError && <div className="login-err">{healthError}</div>}
+                  <HealthForm value={form} compact required invalid={invalid}
+                    onChange={v => { setHealthForm(v); setHealthError(''); setInvalid([]); }}
+                    disabled={isAtLimit || bookingLoading} />
+                  <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>
+                    Your details are shared with the doctor you book. Changes are saved when you confirm the booking.
+                  </p>
                 </div>
               </div>
             </div>
