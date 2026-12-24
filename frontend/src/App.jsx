@@ -7,6 +7,7 @@ import RegisterPage             from './pages/RegisterPage';
 import RegisterDoctorPage       from './pages/RegisterDoctorPage';
 import RegisterReceptionistPage from './pages/RegisterReceptionistPage';
 
+import PatientOverviewPage      from './pages/PatientOverviewPage';
 import PatientBookPage          from './pages/PatientBookPage';
 import PatientAppointmentsPage  from './pages/PatientAppointmentsPage';
 import PatientProfilePage       from './pages/PatientProfilePage';
@@ -33,6 +34,7 @@ export default function App() {
           <Route path="/register/receptionist" element={<RegisterReceptionistPage />} />
 
           {/* Patient */}
+          <Route path="/patient"              element={P('patient', <PatientOverviewPage />)} />
           <Route path="/patient/book"         element={P('patient', <PatientBookPage />)} />
           <Route path="/patient/appointments" element={P('patient', <PatientAppointmentsPage />)} />
           <Route path="/patient/profile"      element={P('patient', <PatientProfilePage />)} />
