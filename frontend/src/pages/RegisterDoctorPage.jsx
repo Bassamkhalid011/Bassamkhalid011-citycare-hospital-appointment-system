@@ -1,15 +1,16 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Plus } from 'lucide-react';
-import { useAuth } from '../hooks/useAuth';
 import client from '../api/client';
+import HeartHero from '../components/HeartHero';
+import Logo from '../components/Logo';
 import ScheduleEditor from '../components/ScheduleEditor';
+import PasswordRules from '../components/PasswordRules';
 import { scheduleRows, validateRows, rowsToPayload } from '../utils/schedule';
+import { isValidEmail, passwordProblem } from '../utils/validation';
 
 const NO_SERVER = 'Cannot connect to server. Make sure the backend is running (uvicorn on port 8000).';
 
 export default function RegisterDoctorPage() {
-  const { login } = useAuth();
   const navigate = useNavigate();
   const [departments, setDepartments] = useState([]);
   const [deptState, setDeptState] = useState('loading'); // loading | ok | error
@@ -39,9 +40,11 @@ export default function RegisterDoctorPage() {
       setError('Full name, email, phone, password and department are required.');
       return;
     }
+    if (!isValidEmail(form.email)) { setError('Enter a valid email address, e.g. name@example.com'); return; }
     if (!/^\d{10,13}$/.test(form.phone.trim())) { setError('Phone must be 10–13 digits (numbers only).'); return; }
+    const pw = passwordProblem(form.password);
+    if (pw) { setError(pw); return; }
     if (form.password !== form.confirm) { setError('Passwords do not match.'); return; }
-    if (form.password.length < 6) { setError('Password must be at least 6 characters.'); return; }
     const scheduleError = validateRows(schedule);
     if (scheduleError) { setError(scheduleError); return; }
     setLoading(true);
@@ -59,10 +62,8 @@ export default function RegisterDoctorPage() {
       if (form.slot_minutes)    payload.slot_minutes     = Number(form.slot_minutes);
       payload.availability = rowsToPayload(schedule);
 
-      const { data } = await client.post('/auth/register/doctor', payload);
-      const deptName = departments.find(d => d.id === Number(form.department_id))?.name;
-      login({ ...data.user, department: deptName }, data.access_token);
-      navigate('/doctor', { replace: true });
+      await client.post('/auth/register/doctor', payload);
+      navigate('/login', { replace: true, state: { registered: 'doctor', email: payload.email } });
     } catch (err) {
       setError(err.response ? (err.response.data?.detail ?? 'Registration failed') : NO_SERVER);
     } finally {
@@ -74,7 +75,7 @@ export default function RegisterDoctorPage() {
     <div className="login-split">
       <div className="login-panel">
         <div className="login-panel-brand">
-          <div className="login-panel-logo"><Plus size={18} color="#fff" strokeWidth={2.5} /></div>
+          <Logo size={40} />
           <span className="login-panel-brandname">CityCare Hospital</span>
         </div>
         <div className="login-panel-body">
@@ -84,11 +85,11 @@ export default function RegisterDoctorPage() {
             track your patients.
           </p>
         </div>
-        <div className="login-panel-footer">CSC336 Web Technologies · Semester Project</div>
+        <HeartHero compact showDots={false} />
       </div>
 
-      <div className="login-form-side" style={{ overflowY: 'auto', alignItems: 'flex-start', paddingTop: 40 }}>
-        <div className="login-form-box" style={{ maxWidth: 460 }}>
+      <div className="login-form-side">
+        <div className="login-form-box">
           <h2 className="login-title">Doctor registration</h2>
           <p className="login-sub">Fill in your details to create a doctor account.</p>
 
@@ -99,13 +100,14 @@ export default function RegisterDoctorPage() {
               { key: 'full_name',  label: 'Full name',          type: 'text',  ph: 'Dr. Ahmed Ali',  required: true },
               { key: 'email',      label: 'Email',              type: 'email', ph: 'doctor@example.com', required: true },
               { key: 'phone',      label: 'Phone (10–13 digits)',type: 'tel',   ph: '03001234567',    required: true },
-              { key: 'password',   label: 'Password',           type: 'password', ph: 'Min. 6 characters', required: true },
+              { key: 'password',   label: 'Password',           type: 'password', ph: 'Min. 8 characters', required: true },
               { key: 'confirm',    label: 'Confirm password',   type: 'password', ph: 'Repeat password', required: true },
             ].map(f => (
               <div key={f.key} className="login-form-group">
                 <label className="login-label">{f.label}</label>
                 <input className="form-control" type={f.type} placeholder={f.ph}
                   value={form[f.key]} onChange={set(f.key)} />
+                {f.key === 'password' && <PasswordRules password={form.password} />}
               </div>
             ))}
 

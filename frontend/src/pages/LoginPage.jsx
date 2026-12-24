@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import { Plus } from 'lucide-react';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import client from '../api/client';
+import HeartHero from '../components/HeartHero';
+import Logo from '../components/Logo';
+import { isValidEmail } from '../utils/validation';
 
 const ROLES = ['Patient', 'Doctor', 'Receptionist'];
 const ROLE_KEYS = { 0: 'patient', 1: 'doctor', 2: 'receptionist' };
@@ -11,13 +13,19 @@ const REGISTER_LINKS = {
   1: { to: '/register/doctor',       text: 'New doctor? Register here'       },
   2: { to: '/register/receptionist', text: 'New receptionist? Register here'  },
 };
-const HOME = { patient: '/patient/book', doctor: '/doctor', receptionist: '/reception' };
+const HOME = { patient: '/patient', doctor: '/doctor', receptionist: '/reception' };
 
 export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
-  const [roleIdx, setRoleIdx] = useState(0);
-  const [form, setForm] = useState({ email: '', password: '' });
+  // Coming from a registration page: { registered: role, email }
+  const registered = useLocation().state ?? null;
+  const [roleIdx, setRoleIdx] = useState(() => {
+    const i = Object.values(ROLE_KEYS).indexOf(registered?.registered);
+    return i >= 0 ? i : 0;
+  });
+  const [form, setForm] = useState({ email: registered?.email ?? '', password: '' });
+  const [notice, setNotice] = useState(registered?.registered ? 'Registered successfully! Please sign in with your email and password.' : '');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -31,7 +39,9 @@ export default function LoginPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setNotice('');
     if (!form.email || !form.password) { setError('Email and password are required.'); return; }
+    if (!isValidEmail(form.email)) { setError('Enter a valid email address, e.g. name@example.com'); return; }
     setLoading(true);
     try {
       const { data } = await client.post('/auth/login', form);
@@ -63,9 +73,7 @@ export default function LoginPage() {
       {/* Left teal panel */}
       <div className="login-panel">
         <div className="login-panel-brand">
-          <div className="login-panel-logo">
-            <Plus size={18} color="#fff" strokeWidth={2.5} />
-          </div>
+          <Logo size={40} />
           <span className="login-panel-brandname">CityCare Hospital</span>
         </div>
         <div className="login-panel-body">
@@ -77,9 +85,7 @@ export default function LoginPage() {
             the front desk checks people in.
           </p>
         </div>
-        <div className="login-panel-footer">
-          CSC336 Web Technologies · Semester Project
-        </div>
+        <HeartHero compact showDots={false} />
       </div>
 
       {/* Right form side */}
@@ -102,6 +108,7 @@ export default function LoginPage() {
             ))}
           </div>
 
+          {notice && <div className="login-ok" role="status">{notice}</div>}
           {error && <div className="login-err">{error}</div>}
 
           <form onSubmit={handleSubmit} noValidate>
@@ -121,7 +128,7 @@ export default function LoginPage() {
               <input
                 className="form-control"
                 type="password"
-                placeholder="••••••••"
+                placeholder="Enter your password"
                 value={form.password}
                 onChange={set('password')}
               />
