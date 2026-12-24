@@ -1,5 +1,4 @@
 # CityCare Hospital — Appointment Management System
-> CSC336 Web Technologies Lab Project
 > Stack: React 19 (Vite) + FastAPI + PostgreSQL
 
 Patients book appointments with doctors, doctors confirm and manage their schedule,
