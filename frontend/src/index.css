@@ -1288,3 +1288,10 @@ input[type="password"]:not(:placeholder-shown) {
   .book-page .hf-compact textarea.form-control { line-height: 40px; }
   .book-page .hf-group legend { margin-bottom: 8px; }
 }
+
+/* Heart dial: no box around it when clicked */
+.hh-dial:focus, .hh-dial:focus-visible { outline: none; }
+.hh-dial:focus-visible .hh-handle-ring { stroke-width: 3; }
+
+/* Keep the page scrollbar in its usual place on the right, even when nothing needs scrolling */
+html { overflow-y: scroll; }
