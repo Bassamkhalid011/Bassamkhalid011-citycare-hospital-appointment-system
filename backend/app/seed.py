@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from .database import SessionLocal, engine, Base
 from .models import (
     User, UserRole, Department, Doctor, DoctorAvailability,
-    Appointment, AppointmentStatus,
+    Appointment, AppointmentStatus, PatientHealth,
 )
 from .auth import hash_password
 
@@ -163,6 +163,25 @@ def seed():
         later = next_working_day(ahmed, next_working_day(ahmed))
         book(patient2, ahmed, later, first_slot(ahmed), "Follow-up ECG review",
              AppointmentStatus.confirmed)
+
+        # ── Demo health records (never overwrite an existing record) ─────────
+        demo_health = {
+            patient1.id: dict(date_of_birth=date(1994, 3, 12), gender="Male", blood_group="B+",
+                              weight_kg=74, height_cm=175, systolic_bp=118, diastolic_bp=76,
+                              heart_rate=72, blood_glucose=96, spo2=98, temperature_c=36.8,
+                              heart_function=88, allergies="Penicillin",
+                              current_medications="None", medical_conditions="Mild seasonal asthma",
+                              emergency_contact_name="Hina Hassan", emergency_contact_phone="03211112222"),
+            patient2.id: dict(date_of_birth=date(1998, 9, 4), gender="Female", blood_group="O+",
+                              weight_kg=58, height_cm=162, systolic_bp=112, diastolic_bp=72,
+                              heart_rate=80, blood_glucose=102, spo2=99, temperature_c=36.6,
+                              heart_function=91, allergies=None,
+                              current_medications="Vitamin D (weekly)", medical_conditions=None,
+                              emergency_contact_name="Imran Khan", emergency_contact_phone="03213334444"),
+        }
+        for pid, values in demo_health.items():
+            if not db.query(PatientHealth).filter(PatientHealth.patient_id == pid).first():
+                db.add(PatientHealth(patient_id=pid, updated_by=pid, **values))
 
         db.commit()
         print("✓ Seed complete.")
