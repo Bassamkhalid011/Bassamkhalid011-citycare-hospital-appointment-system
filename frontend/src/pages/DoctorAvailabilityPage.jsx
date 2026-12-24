@@ -9,7 +9,7 @@ import Loader from '../components/Loader';
 import SiteFooter from '../components/SiteFooter';
 import ScheduleEditor from '../components/ScheduleEditor';
 import client from '../api/client';
-import { scheduleRows, validateRows, rowsToPayload } from '../utils/schedule';
+import { scheduleRows, validateRows, rowsToPayload, summarizeSchedule } from '../utils/schedule';
 
 export default function DoctorAvailabilityPage() {
   const navigate = useNavigate();
@@ -40,8 +40,16 @@ export default function DoctorAvailabilityPage() {
     }
   };
 
+  const active = rowsToPayload(rows).filter(r => r.start_time && r.end_time && r.start_time < r.end_time);
+  const toMin = (t) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  const summary = {
+    days: active.length,
+    hours: Math.round(active.reduce((s, r) => s + toMin(r.end_time) - toMin(r.start_time), 0) / 6) / 10,
+    groups: summarizeSchedule(active),
+  };
+
   return (
-    <div className="site-wrapper">
+    <div className="site-wrapper fit">
       <Navbar />
       <main className="site-main">
         <div className="page">
@@ -52,21 +60,48 @@ export default function DoctorAvailabilityPage() {
             </div>
           </div>
           <Toast message={toast.msg} type={toast.type} onClose={() => setToast({ msg: '' })} />
-          <div className="card" style={{ maxWidth: 640 }}>
-            {loading ? <Loader /> : (
-              <>
-                <ScheduleEditor rows={rows} onChange={setRows} />
-                <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
-                  <button className="btn btn-primary" onClick={handleSave} disabled={saving}>
-                    {saving ? 'Saving…' : 'Save availability'}
-                  </button>
-                  <button className="btn btn-ghost" onClick={() => navigate('/doctor')}>Back to dashboard</button>
+          <div className="page-split grow">
+            <div className="card fill-card">
+              {loading ? <Loader /> : (
+                <>
+                  <ScheduleEditor rows={rows} onChange={setRows} />
+                  <div style={{ display: 'flex', gap: 10, marginTop: 20, flexWrap: 'wrap' }}>
+                    <button className="btn btn-primary" onClick={handleSave} disabled={saving}>
+                      {saving ? 'Saving…' : 'Save availability'}
+                    </button>
+                    <button className="btn btn-ghost" onClick={() => navigate('/doctor')}>Back to dashboard</button>
+                  </div>
+                  <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>
+                    Existing bookings are kept even if you remove a day — cancel them from your dashboard if needed.
+                  </p>
+                </>
+              )}
+            </div>
+
+            <aside className="page-split-side">
+              <div className="card chip-grid">
+                <div className="stat-inline">
+                  <span className="si-num si-num-indigo">{summary.days}</span>
+                  <span className="si-label">Working days</span>
                 </div>
-                <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>
-                  Existing bookings are kept even if you remove a day — cancel them from your dashboard if needed.
-                </p>
-              </>
-            )}
+                <div className="stat-inline">
+                  <span className="si-num">{summary.hours}</span>
+                  <span className="si-label">Hours / week</span>
+                </div>
+              </div>
+              <div className="card fill-card">
+                <div className="avail-title">Preview</div>
+                <div className="avail-sub">What patients will see after you save.</div>
+                {summary.groups.length === 0 ? (
+                  <p className="muted" style={{ fontSize: 14 }}>No working days selected.</p>
+                ) : summary.groups.map(g => (
+                  <div key={g.label} className="avail-row">
+                    <span className="avail-day-label">{g.label}</span>
+                    <span className="avail-time-val">{g.hours}</span>
+                  </div>
+                ))}
+              </div>
+            </aside>
           </div>
         </div>
       </main>

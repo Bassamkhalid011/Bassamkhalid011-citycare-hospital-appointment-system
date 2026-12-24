@@ -1,6 +1,12 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
+import { Eye, Search } from 'lucide-react';
 import Navbar from '../components/Navbar';
+import HeartHero from '../components/HeartHero';
+import HealthCards from '../components/HealthCards';
+import PatientDetailsDrawer from '../components/PatientDetailsDrawer';
+import { usePatientHealth } from '../hooks/usePatientHealth';
+import { todayYMD, lastName, fmtShortDate, initials, UPCOMING } from '../utils/health';
 import AppointmentTable from '../components/AppointmentTable';
 import Toast from '../components/Toast';
 import Loader from '../components/Loader';
@@ -10,32 +16,8 @@ import { useAppointments } from '../hooks/useAppointments';
 import { useAuth } from '../hooks/useAuth';
 import client from '../api/client';
 
-const DAYS   = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const WDAYS  = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-
-function groupAvailability(rows) {
-  if (!rows?.length) return [];
-  const groups = [];
-  let i = 0;
-  while (i < rows.length) {
-    const cur = rows[i];
-    let j = i + 1;
-    while (
-      j < rows.length &&
-      rows[j].start_time === cur.start_time &&
-      rows[j].end_time   === cur.end_time &&
-      rows[j].weekday    === rows[j-1].weekday + 1
-    ) j++;
-    const span  = rows.slice(i, j);
-    const label = span.length > 1
-      ? `${DAYS[span[0].weekday].slice(0,3)} – ${DAYS[span[span.length-1].weekday].slice(0,3)}`
-      : DAYS[span[0].weekday];
-    groups.push({ label, start: cur.start_time, end: cur.end_time });
-    i = j;
-  }
-  return groups;
-}
 
 /* ── Compact inline stat card ── */
 function CompactStat({ value, label, color }) {
@@ -43,91 +25,6 @@ function CompactStat({ value, label, color }) {
     <div className="stat-inline">
       <span className={`si-num${color ? ` si-num-${color}` : ''}`}>{value}</span>
       <span className="si-label">{label}</span>
-    </div>
-  );
-}
-
-/* ── Weekly availability card ── */
-function AvailabilityCard({ availability, slotMinutes }) {
-  const groups     = useMemo(() => groupAvailability(availability), [availability]);
-  const coveredDays = new Set(availability?.map(a => a.weekday) ?? []);
-  const offDays    = DAYS.filter((_, i) => !coveredDays.has(i));
-
-  return (
-    <div className="card">
-      <div className="avail-title">Weekly availability</div>
-      <div className="avail-sub">Patients can only book inside these hours.</div>
-      <div className="avail-rows">
-        {groups.map((g, i) => (
-          <div key={i} className="avail-row">
-            <span className="avail-day-label">{g.label}</span>
-            <span className="avail-time-val">{g.start?.slice(0,5)} – {g.end?.slice(0,5)}</span>
-          </div>
-        ))}
-        {offDays.map(d => (
-          <div key={d} className="avail-row">
-            <span className="avail-day-label">{d}</span>
-            <span className="avail-off">Off</span>
-          </div>
-        ))}
-        {slotMinutes && (
-          <div className="avail-row">
-            <span className="avail-day-label">Slot length</span>
-            <span className="avail-time-val">{slotMinutes} min</span>
-          </div>
-        )}
-      </div>
-      <button
-        className="btn btn-teal-outline btn-full"
-        style={{ marginTop: 16 }}
-        onClick={() => window.location.href = '/doctor/availability'}
-      >
-        Edit availability
-      </button>
-    </div>
-  );
-}
-
-/* ── Next patient card ── */
-function NextPatientCard({ appointments, onAction }) {
-  const next = appointments.find(a => ['confirmed', 'checked_in', 'pending'].includes(a.status));
-
-  if (!next) return (
-    <div className="card">
-      <div className="card-title" style={{ marginBottom: 8 }}>Next patient</div>
-      <p className="muted" style={{ fontSize: 14 }}>No upcoming patients today.</p>
-    </div>
-  );
-
-  return (
-    <div className="card">
-      <div className="card-title" style={{ marginBottom: 12 }}>Next patient</div>
-      <div style={{ fontSize: 20, fontWeight: 700, color: 'var(--primary)' }}>
-        {next.start_time?.slice(0, 5)}
-      </div>
-      <div style={{ fontSize: 15, fontWeight: 600, marginTop: 4 }}>{next.patient.full_name}</div>
-      {next.reason && (
-        <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>{next.reason}</div>
-      )}
-      <div style={{ marginTop: 10 }}><StatusBadge status={next.status} /></div>
-      {next.status === 'pending' && (
-        <button
-          className="btn btn-primary btn-full"
-          style={{ marginTop: 12 }}
-          onClick={() => onAction('confirmed', next)}
-        >
-          Confirm appointment
-        </button>
-      )}
-      {next.status === 'confirmed' && (
-        <button
-          className="btn btn-primary btn-full"
-          style={{ marginTop: 12 }}
-          onClick={() => onAction('completed', next)}
-        >
-          Mark completed
-        </button>
-      )}
     </div>
   );
 }
@@ -160,9 +57,10 @@ function PendingRequestsCard({ appointments, onAction }) {
                 <span className="mini-appt-name">{a.patient.full_name}</span>
               </div>
               <div className="mini-appt-meta">{fmtMeta(a)}</div>
-              <div className="tbl-actions" style={{ marginTop: 6 }}>
+              <div className="tbl-actions" style={{ marginTop: 6, flexWrap: 'wrap' }}>
                 <button className="btn btn-primary btn-sm" onClick={() => onAction('confirmed', a)}>Confirm</button>
                 <button className="btn btn-danger-outline btn-sm" onClick={() => onAction('cancelled', a)}>Decline</button>
+                <button className="btn btn-soft btn-sm" onClick={() => onAction('view_details', a)}><Eye size={14} /> View details</button>
               </div>
             </div>
           ))}
@@ -211,57 +109,110 @@ function ThisWeekCard({ appointments }) {
   );
 }
 
+const byTime = (a, b) => (a.appointment_date + a.start_time).localeCompare(b.appointment_date + b.start_time);
+
+/* Status actions — same transitions as before (pending → confirm/decline, confirmed/checked-in → complete/no-show) */
+function Actions({ a, onAction }) {
+  const s = a.status;
+  return (
+    <div className="tbl-actions" onClick={e => e.stopPropagation()}>
+      {s === 'pending' && (
+        <>
+          <button className="btn btn-sm btn-primary" onClick={() => onAction('confirmed', a)}>Confirm</button>
+          <button className="btn btn-sm btn-danger-outline" onClick={() => onAction('cancelled', a)}>Decline</button>
+        </>
+      )}
+      {(s === 'confirmed' || s === 'checked_in') && (
+        <>
+          <button className="btn btn-sm btn-primary" onClick={() => onAction('completed', a)}>Complete</button>
+          <button className="btn btn-sm btn-ghost" onClick={() => onAction('no_show', a)}>No-show</button>
+        </>
+      )}
+      <button className="btn btn-sm btn-soft" onClick={() => onAction('view_details', a)} aria-label={`View details for ${a.patient.full_name}`}>
+        <Eye size={14} /> Details
+      </button>
+    </div>
+  );
+}
+
+/* Today's queue: compact rows, the selected one highlighted */
+function QueueList({ items, selectedId, onSelect, onAction, empty }) {
+  if (!items.length) return <p className="muted" style={{ fontSize: 14, padding: '8px 2px' }}>{empty}</p>;
+  return (
+    <div className="queue">
+      {items.map(a => (
+        <div key={a.id} role="button" tabIndex={0}
+          className={`queue-item${selectedId === a.id ? ' queue-item-sel' : ''}`}
+          onClick={() => onSelect(a)} onKeyDown={e => e.key === 'Enter' && onSelect(a)}>
+          <div className="queue-top">
+            <span className="queue-time">{a.start_time?.slice(0, 5)}</span>
+            <span className="queue-name">
+              <strong>{a.patient.full_name}</strong>
+              {a.reason && <small>{a.reason}</small>}
+            </span>
+            <StatusBadge status={a.status} />
+          </div>
+          <Actions a={a} onAction={onAction} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function DoctorDashboard() {
   const { user, updateUser }  = useAuth();
   const { pathname }          = useLocation();
-  const isScheduleView        = pathname === '/doctor/schedule' || pathname === '/doctor/patients';
+  const [params, setParams]   = useSearchParams();
+  const view = pathname === '/doctor/schedule' ? 'schedule' : pathname === '/doctor/patients' ? 'patients' : 'today';
 
-  const [filter, setFilter]         = useState('all');
-  const [toast, setToast]           = useState({ msg: '', type: 'info' });
-  const [availability, setAvailability] = useState([]);
-  const [slotMinutes, setSlotMinutes]   = useState(null);
+  const [filter, setFilter]   = useState('all');
+  const [toast, setToast]     = useState({ msg: '', type: 'info' });
+  const [pickedId, setPickedId] = useState(null);        // selected appointment (Today)
+  const [patientQ, setPatientQ] = useState('');
+  const [pickedPatient, setPickedPatient] = useState(null); // selected patient id (Patients)
+  const [drawer, setDrawer]   = useState(null);
 
-  const todayStr = (() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-  })();
-
-  /* Fetch all appointments once; filter clientside */
-  const { appointments: allAppts, loading, refetch } = useAppointments({});
-
-  /* For the main table: today only (or all upcoming for schedule view) */
-  const tableAppts = useMemo(() => {
-    if (isScheduleView) return allAppts.filter(a => a.appointment_date >= todayStr);
-    return allAppts.filter(a => a.appointment_date === todayStr);
-  }, [allAppts, isScheduleView, todayStr]);
-
-  const filtered = useMemo(() => {
-    if (filter === 'all') return tableAppts;
-    return tableAppts.filter(a => a.status === filter);
-  }, [tableAppts, filter]);
-
-  const stats = useMemo(() => ({
-    total:     tableAppts.length,
-    pending:   tableAppts.filter(a => a.status === 'pending').length,
-    completed: tableAppts.filter(a => a.status === 'completed').length,
-  }), [tableAppts]);
+  const todayStr = todayYMD();
+  const { appointments: allAppts, loading, refetch } = useAppointments({ page_size: 100 });
 
   useEffect(() => {
     client.get('/doctors/me')
       .then(({ data }) => {
-        if (data.department?.name && user && !user.department) {
-          updateUser({ department: data.department.name });
-        }
-        setSlotMinutes(data.slot_minutes);
+        if (data.department?.name && user && !user.department) updateUser({ department: data.department.name });
       })
-      .catch(() => {});
-
-    client.get('/availability/me')
-      .then(({ data }) => setAvailability(data))
       .catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const todayAppts = useMemo(() => allAppts.filter(a => a.appointment_date === todayStr).sort(byTime), [allAppts, todayStr]);
+  const upcoming = useMemo(() => allAppts.filter(a => a.appointment_date >= todayStr).sort(byTime), [allAppts, todayStr]);
+
+  /* Today: next active patient is selected by default */
+  const nextAppt = todayAppts.find(a => UPCOMING.includes(a.status))
+    ?? upcoming.find(a => UPCOMING.includes(a.status)) ?? null;
+  const selectedAppt = allAppts.find(a => a.id === pickedId) ?? nextAppt;
+
+  /* Patients: unique patients with their visits (navbar search sends ?patient=<id>) */
+  const patients = useMemo(() => {
+    const m = new Map();
+    [...allAppts].sort(byTime).forEach(a => {
+      const p = m.get(a.patient.id) ?? { ...a.patient, visits: [] };
+      p.visits.push(a);
+      m.set(a.patient.id, p);
+    });
+    return [...m.values()].sort((x, y) => x.full_name.localeCompare(y.full_name));
+  }, [allAppts]);
+  const searchPatient = Number(params.get('patient')) || null;
+  const selPatientId = pickedPatient ?? searchPatient ?? patients[0]?.id ?? null;
+  const selPatient = patients.find(p => p.id === selPatientId) ?? null;
+
+  const healthTarget = view === 'patients' ? selPatientId : (view === 'today' ? selectedAppt?.patient?.id : null);
+  const { health, loading: healthLoading } = usePatientHealth(healthTarget ?? null);
+
   const handleAction = async (action, appt) => {
+    if (action === 'view_details' || action === 'view_notes') {
+      setDrawer({ patientId: appt.patient.id, reason: appt.reason });
+      return;
+    }
     try {
       await client.patch(`/appointments/${appt.id}/status`, { status: action });
       setToast({ msg: `Marked as ${action.replace('_', ' ')}.`, type: 'success' });
@@ -271,88 +222,191 @@ export default function DoctorDashboard() {
     }
   };
 
-  const greeting = (() => {
-    const h = new Date().getHours();
-    if (h < 12) return 'Good morning';
-    if (h < 17) return 'Good afternoon';
-    return 'Good evening';
-  })();
-
-  const lastName  = user?.full_name?.split(' ').slice(-1)[0] ?? '';
-  const dateLabel = new Date().toLocaleDateString('en-US', {
-    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
-  });
-  const tableTitle = isScheduleView ? 'Upcoming appointments' : "Today's schedule";
+  const stats = {
+    today: todayAppts.length,
+    pending: upcoming.filter(a => a.status === 'pending').length,
+    done: todayAppts.filter(a => a.status === 'completed').length,
+  };
+  const dateLabel = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  const filtered = filter === 'all' ? upcoming : upcoming.filter(a => a.status === filter);
+  const shownPatients = patients.filter(p => !patientQ.trim()
+    || [p.full_name, p.phone].some(s => s?.toLowerCase().includes(patientQ.trim().toLowerCase())));
 
   return (
-    <div className="site-wrapper">
+    <div className="site-wrapper fit">
       <Navbar />
       <main className="site-main">
         <div className="page">
           <Toast message={toast.msg} type={toast.type} onClose={() => setToast({ msg: '' })} />
 
-          {/* Title row with inline stat cards + action button */}
-          <div className="page-title-row">
-            <div className="page-title-left">
-              <h1 className="page-title">{greeting}, Dr. {lastName}</h1>
-              <p className="page-subtitle">{dateLabel}</p>
-            </div>
-            <div className="page-stat-cards">
-              <CompactStat value={stats.total}     label={isScheduleView ? 'Total appointments' : "Today's appointments"} />
-              <CompactStat value={stats.pending}   label="Awaiting confirmation" color="amber" />
-              <CompactStat value={stats.completed} label="Completed"             color="indigo" />
-              <button className="btn btn-ghost" style={{ whiteSpace: 'nowrap' }}>
-                Block a time slot
-              </button>
-            </div>
-          </div>
+          {view === 'today' && (
+            <>
+              <div className="row-head">
+                <div className="greet">
+                  <h1 style={{ fontSize: 32 }}>Hi, Dr. {lastName(user?.full_name)}!</h1>
+                  <p>{dateLabel}</p>
+                </div>
+                <div className="page-stat-cards">
+                  <CompactStat value={stats.today} label="Today" />
+                  <CompactStat value={stats.pending} label="Awaiting confirmation" color="amber" />
+                  <CompactStat value={stats.done} label="Completed today" color="indigo" />
+                </div>
+              </div>
+              <div className="today-grid grow">
+                <section className="today-heart">
+                  <HeartHero health={health} />
+                </section>
+                <section className="col">
+                  <HealthCards
+                    health={health}
+                    loading={healthLoading}
+                    title={selectedAppt ? selectedAppt.patient.full_name : 'No patient selected'}
+                    subtitle={selectedAppt
+                      ? `${selectedAppt === nextAppt && !pickedId ? 'Next patient · ' : ''}${fmtShortDate(selectedAppt.appointment_date)}, ${selectedAppt.start_time?.slice(0, 5)}`
+                      : 'Pick a patient from today\u2019s queue'}
+                    actions={selectedAppt && (
+                      <button className="btn btn-soft btn-sm" onClick={() => handleAction('view_details', selectedAppt)}>
+                        <Eye size={14} /> View details
+                      </button>
+                    )}
+                  />
+                </section>
+                <section className="card col">
+                  <div className="card-head" style={{ marginBottom: 0 }}>
+                    <span className="card-title">Today&apos;s queue</span>
+                    <span className="muted" style={{ fontSize: 12 }}>{todayAppts.length} patients</span>
+                  </div>
+                  <div className="scroll grow">
+                    {loading ? <Loader rows={5} /> : (
+                      <QueueList items={todayAppts} selectedId={selectedAppt?.id}
+                        onSelect={a => setPickedId(a.id)} onAction={handleAction}
+                        empty="No appointments today. Your upcoming ones are on the Schedule page." />
+                    )}
+                  </div>
+                </section>
+              </div>
+            </>
+          )}
 
-          {/* 3-column layout */}
-          <div className="wide-layout">
-            {/* Col 1 — today's schedule table */}
-            <div className="wide-col1">
-              <div className="card">
-                <div className="card-head">
-                  <span className="card-title">{tableTitle}</span>
+          {view === 'schedule' && (
+            <>
+              <div className="row-head">
+                <div>
+                  <h1 className="page-title">Schedule</h1>
+                  <p className="page-subtitle">All upcoming appointments — confirm requests and manage visits.</p>
+                </div>
+                <div className="page-stat-cards">
                   <div className="filter-pills">
                     {['all', 'pending', 'confirmed', 'checked_in'].map(f => (
-                      <button
-                        key={f}
-                        className={`fpill${filter === f ? ' fpill-active' : ''}`}
-                        onClick={() => setFilter(f)}
-                      >
+                      <button key={f} className={`fpill${filter === f ? ' fpill-active' : ''}`} onClick={() => setFilter(f)}>
                         {f === 'all' ? 'All' : f === 'checked_in' ? 'Checked in' : f.charAt(0).toUpperCase() + f.slice(1)}
                       </button>
                     ))}
                   </div>
+                  <button className="btn btn-ghost btn-sm">Block a time slot</button>
                 </div>
-                {loading ? <Loader /> : filtered.length === 0 ? (
-                  <p className="muted" style={{ padding: '8px 0', fontSize: 14 }}>No appointments found.</p>
-                ) : (
-                  <AppointmentTable
-                    appointments={filtered}
-                    role="doctor"
-                    onAction={handleAction}
-                  />
-                )}
               </div>
-            </div>
+              <div className="split-3 grow">
+                <section className="card col">
+                  <div className="card-head" style={{ marginBottom: 0 }}>
+                    <span className="card-title">Upcoming appointments</span>
+                    <span className="muted" style={{ fontSize: 12 }}>{filtered.length} shown</span>
+                  </div>
+                  <div className="scroll grow">
+                    {loading ? <Loader /> : (
+                      <AppointmentTable appointments={filtered} role="doctor" onAction={handleAction} showDate />
+                    )}
+                  </div>
+                </section>
+                <section className="col">
+                  <div className="scroll grow col">
+                    <PendingRequestsCard appointments={upcoming} onAction={handleAction} />
+                  </div>
+                  <ThisWeekCard appointments={allAppts} />
+                </section>
+              </div>
+            </>
+          )}
 
-            {/* Col 2 — next patient + pending requests */}
-            <div className="wide-col2">
-              <NextPatientCard appointments={tableAppts} onAction={handleAction} />
-              <PendingRequestsCard appointments={tableAppts} onAction={handleAction} />
-            </div>
-
-            {/* Col 3 — weekly availability + this week */}
-            <div className="wide-col3">
-              <AvailabilityCard availability={availability} slotMinutes={slotMinutes} />
-              <ThisWeekCard appointments={allAppts} />
-            </div>
-          </div>
+          {view === 'patients' && (
+            <>
+              <div className="row-head">
+                <div>
+                  <h1 className="page-title">My Patients</h1>
+                  <p className="page-subtitle">Everyone who has booked with you. Select a patient to see their health and visits.</p>
+                </div>
+                <div className="search-pill">
+                  <Search size={16} className="muted" />
+                  <input value={patientQ} onChange={e => setPatientQ(e.target.value)} placeholder="Search name or phone…" aria-label="Search patients" />
+                </div>
+              </div>
+              <div className="patients-grid grow">
+                <section className="card col">
+                  <div className="card-head" style={{ marginBottom: 0 }}>
+                    <span className="card-title">Patients</span>
+                    <span className="muted" style={{ fontSize: 12 }}>{shownPatients.length}</span>
+                  </div>
+                  <div className="scroll grow">
+                    {loading ? <Loader /> : shownPatients.length === 0 ? (
+                      <p className="muted" style={{ fontSize: 14 }}>No patients found.</p>
+                    ) : shownPatients.map(p => {
+                      const next = p.visits.find(v => v.appointment_date >= todayStr && UPCOMING.includes(v.status));
+                      return (
+                        <button key={p.id} type="button" className={`pt-item${p.id === selPatientId ? ' pt-item-sel' : ''}`}
+                          onClick={() => { setPickedPatient(p.id); if (searchPatient) { params.delete('patient'); setParams(params, { replace: true }); } }}>
+                          <span className="avatar avatar-sm">{initials(p.full_name)}</span>
+                          <span className="pop-item-text">
+                            <strong>{p.full_name}</strong>
+                            <small>{next ? `Next: ${fmtShortDate(next.appointment_date)}, ${next.start_time.slice(0, 5)}` : `${p.visits.length} visit${p.visits.length === 1 ? '' : 's'}`}</small>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+                <section className="col">
+                  <HealthCards
+                    health={selPatient ? health : null}
+                    loading={healthLoading}
+                    title={selPatient ? selPatient.full_name : 'No patient selected'}
+                    subtitle={selPatient ? `${selPatient.phone} · ${selPatient.email}` : ''}
+                    actions={selPatient && (
+                      <button className="btn btn-soft btn-sm" onClick={() => setDrawer({ patientId: selPatient.id })}>
+                        <Eye size={14} /> Full details
+                      </button>
+                    )}
+                  />
+                </section>
+                <section className="card col">
+                  <div className="card-head" style={{ marginBottom: 0 }}>
+                    <span className="card-title">Visits with you</span>
+                  </div>
+                  <div className="scroll grow">
+                    {!selPatient ? <p className="muted" style={{ fontSize: 14 }}>Select a patient.</p> : (
+                      [...selPatient.visits].reverse().map(v => (
+                        <div key={v.id} className="visit-row">
+                          <div>
+                            <strong>{fmtShortDate(v.appointment_date)}, {v.start_time?.slice(0, 5)}</strong>
+                            {v.reason && <small>{v.reason}</small>}
+                          </div>
+                          <StatusBadge status={v.status} />
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </section>
+              </div>
+            </>
+          )}
         </div>
       </main>
       <SiteFooter />
+      <PatientDetailsDrawer
+        open={!!drawer}
+        patientId={drawer?.patientId}
+        reason={drawer?.reason}
+        onClose={() => setDrawer(null)}
+      />
     </div>
   );
 }
